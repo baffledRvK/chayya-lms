@@ -1,0 +1,333 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function verified() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function member() {
+      return get(/databases/$(database)/documents/campusMembers/$(request.auth.uid)).data;
+    }
+    function code() {
+      return get(/databases/$(database)/documents/private/entry).data.digest;
+    }
+    function owner() {
+      return verified() && request.auth.uid == get(/databases/$(database)/documents/private/access).data.ownerUid;
+    }
+    function schoolActive(id) {
+      let s = get(/databases/$(database)/documents/schools/$(id)).data;
+      return s.status == 'active' && s.expiresAt > request.time;
+    }
+    function licensed() {
+      let m = member();
+      let a = get(/databases/$(database)/documents/approvals/$(request.auth.token.email)).data;
+      return m.school is string && schoolActive(m.school) && a.enabled == true
+        && a.school == m.school && a.section == m.section && a.role == m.role && a.name == m.name;
+    }
+    function enrollment() {
+      let a = get(/databases/$(database)/documents/approvals/$(request.auth.token.email)).data;
+      let d = request.resource.data;
+      return a.enabled == true && schoolActive(a.school) && d.email == a.email
+        && d.name == a.name && d.school == a.school && d.section == a.section && d.role == a.role;
+    }
+    function authorized() {
+      let policy = get(/databases/$(database)/documents/private/access).data;
+      return verified() && (('school' in member()) ? licensed() : (policy.ownerOnly == false || request.auth.uid == policy.ownerUid))
+        && member().email == request.auth.token.email && member().role in ['student','lecturer','canteen'];
+    }
+    function signed() {
+      let session = get(/databases/$(database)/documents/passes/$(request.auth.uid)/sessions/$(string(request.auth.token.auth_time))).data;
+      return authorized() && (('school' in member()) ? licensed() :
+        (session.login == request.auth.token.auth_time && session.digest == code()));
+    }
+    match /passes/{uid}/sessions/{loginId} {
+      allow create, update: if verified() && uid == request.auth.uid && loginId == string(request.auth.token.auth_time) && authorized()
+        && exact(['login','digest']) && request.resource.data.login == request.auth.token.auth_time
+        && request.resource.data.digest == code();
+    }
+    function hasRole(section, roles) {
+      return signed() && member().section == section && member().role in roles
+        && (!('school' in member()) || get(/databases/$(database)/documents/sections/$(section)).data.school == member().school);
+    }
+    function exact(keys) {
+      return request.resource.data.keys().hasAll(keys) && request.resource.data.keys().hasOnly(keys);
+    }
+    function text(v, n) {return v is string && v.size() > 0 && v.size() <= n;}
+    function authored() {
+      return request.resource.data.author == request.auth.uid && request.resource.data.name == member().name
+        && request.resource.data.updated == request.time;
+    }
+    match /private/access { allow get: if owner(); }
+    match /schoolRequests/{uid} {
+      allow get: if owner() || (verified() && request.auth.uid == uid);
+      allow list: if owner();
+      allow create: if verified() && request.auth.uid == uid &&
+        exact(['email','name','institution','message','updated']) &&
+        request.resource.data.email == request.auth.token.email &&
+        text(request.resource.data.name,100) && text(request.resource.data.institution,160) &&
+        request.resource.data.message is string && request.resource.data.message.size() <= 1000 &&
+        request.resource.data.updated == request.time;
+      allow delete: if owner();
+    }
+    match /schools/{school} {
+      allow read: if owner() || (verified() &&
+        get(/databases/$(database)/documents/approvals/$(request.auth.token.email)).data.school == school);
+      allow create, update: if owner() &&
+        exact(['name','plan','status','expiresAt','paymentNote','updated']) &&
+        text(request.resource.data.name,160) && text(request.resource.data.plan,80) &&
+        request.resource.data.status in ['pending','active','suspended'] &&
+        request.resource.data.expiresAt is timestamp &&
+        request.resource.data.paymentNote is string && request.resource.data.paymentNote.size() <= 300 &&
+        request.resource.data.updated == request.time;
+    }
+    match /approvals/{email} {
+      allow get: if owner() || (verified() && request.auth.token.email == email);
+      allow list: if owner();
+      allow create, update: if owner() &&
+        exact(['email','name','school','section','role','enabled','updated']) &&
+        email == request.resource.data.email && text(email,254) &&
+        text(request.resource.data.name,100) &&
+        request.resource.data.role in ['student','lecturer','canteen'] &&
+        request.resource.data.enabled is bool &&
+        get(/databases/$(database)/documents/sections/$(request.resource.data.section)).data.school == request.resource.data.school &&
+        request.resource.data.updated == request.time;
+    }
+    match /licenceHistory/{id} {
+      allow read: if owner();
+      allow create: if owner() && exact(['school','action','updated']) &&
+        text(request.resource.data.school,64) && text(request.resource.data.action,200) &&
+        request.resource.data.updated == request.time;
+    }
+    match /planners/{uid} {
+      function mine() {return signed() && uid == request.auth.uid;}
+      function valid() {
+        let d = request.resource.data;
+        return exact(['rev','payload','updated']) && d.payload is string && d.payload.toUtf8().size() <= 750000
+          && d.rev is int && d.updated == request.time;
+      }
+      allow get: if mine();
+      allow create: if mine() && valid() && request.resource.data.rev == 1;
+      allow update: if mine() && valid() && request.resource.data.rev == resource.data.rev + 1;
+    }
+    // Only the project operator can provision memberships.
+    match /campusMembers/{uid} {
+      allow get: if signed() && uid == request.auth.uid;
+      allow create: if verified() && uid == request.auth.uid &&
+        exact(['email','name','school','section','role']) &&
+        request.resource.data.email == request.auth.token.email &&
+        enrollment();
+    }
+    match /sections/{section} {
+      allow create: if owner() && exact(['school','label','updated']) &&
+        exists(/databases/$(database)/documents/schools/$(request.resource.data.school)) &&
+        text(request.resource.data.label,80) && request.resource.data.updated == request.time;
+      allow read: if owner();
+      function student(){return hasRole(section,['student']);}
+      function lecturer(){return hasRole(section,['lecturer']);}
+      function classmate(){return hasRole(section,['student','lecturer']);}
+      function counter(){return hasRole(section,['canteen']);}
+      function topicAndLink(d) {
+        return d.get('topic','') is string && d.get('topic','').size() <= 80
+          && d.get('link','') is string && d.get('link','').size() <= 1500
+          && (d.get('link','') == '' || d.link.matches('https://[^ ]+'));
+      }
+      function schedulePath(id) {
+        return /databases/$(database)/documents/sections/$(section)/scheduled/$(id);
+      }
+      function scheduledContent(id) {
+        return /databases/$(database)/documents/sections/$(section)/scheduled/$(id)/content/post;
+      }
+      function released(id) {return get(schedulePath(id)).data.publishAt <= request.time;}
+      function filePath(bucket, id) {
+        return /databases/$(database)/documents/sections/$(section)/files/$(bucket)/items/$(id);
+      }
+      function attached(d, bucket, id) {
+        let name = d.get('fileName','');
+        return name == '' || (text(name,120) && getAfter(filePath(bucket,id)).data.name == name);
+      }
+      function validPost(d) {
+        return d.kind in ['material','announcement'] && text(d.title,120) && text(d.text,5000) && topicAndLink(d);
+      }
+      function criterion(c) {
+        return c is map && c.keys().hasAll(['title','points']) && c.keys().hasOnly(['title','points'])
+          && text(c.title,100) && c.points is int && c.points > 0;
+      }
+      function pointsAt(r, i) {return r.size() > i ? r[i].points : 0;}
+      function validRubric(r, max) {
+        return r is list && r.size() <= 4 && (r.size() == 0 ||
+          (criterion(r[0]) && (r.size() < 2 || criterion(r[1]))
+           && (r.size() < 3 || criterion(r[2])) && (r.size() < 4 || criterion(r[3]))
+           && pointsAt(r,0) + pointsAt(r,1) + pointsAt(r,2) + pointsAt(r,3) == max));
+      }
+      function assignmentFields(d) {
+        return text(d.title,120) && text(d.instructions,5000)
+          && d.max is int && d.max > 0 && d.max <= 10000
+          && d.due.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+          && d.time.matches('([01][0-9]|2[0-3]):[0-5][0-9]')
+          && validRubric(d.get('rubric',[]), d.max) && topicAndLink(d);
+      }
+      match /scheduled/{id} {
+        allow read: if classmate();
+        function validSchedule() {
+          return id.matches('scheduled_[A-Za-z0-9]{20}')
+            && exact(['author','updated','publishAt']) && request.resource.data.author == request.auth.uid
+            && request.resource.data.updated == request.time && request.resource.data.publishAt is timestamp
+            && getAfter(scheduledContent(id)).data.author == request.auth.uid;
+        }
+        allow create: if lecturer() && validSchedule() && request.resource.data.publishAt >= request.time;
+        allow update: if lecturer() && resource.data.author == request.auth.uid
+          && validSchedule() && (request.resource.data.publishAt == resource.data.publishAt ||
+            (resource.data.publishAt > request.time && request.resource.data.publishAt >= request.time));
+        allow delete: if lecturer() && resource.data.author == request.auth.uid
+          && resource.data.publishAt > request.time && !existsAfter(scheduledContent(id));
+        match /content/post {
+          allow get: if lecturer() || (student() && released(id));
+          function validContent() {
+            let d = request.resource.data;
+            return authored() && getAfter(schedulePath(id)).data.author == request.auth.uid
+              && getAfter(schedulePath(id)).data.updated == request.time
+              && attached(d,'scheduled',id) && (d.kind == 'assignment'
+                ? (d.keys().hasOnly(['kind','author','name','updated','title','instructions','due','time','max','rubric','topic','link','fileName'])
+                   && assignmentFields(d))
+                : (d.keys().hasOnly(['kind','author','name','updated','title','text','topic','link','fileName']) && validPost(d)));
+          }
+          allow create: if lecturer() && validContent();
+          allow update: if lecturer() && resource.data.author == request.auth.uid && validContent()
+            && request.resource.data.kind == resource.data.kind
+            && (!released(id) || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['max','rubric']));
+          allow delete: if lecturer() && resource.data.author == request.auth.uid && !released(id) && !existsAfter(schedulePath(id));
+        }
+      }
+      match /classPosts/{id} {
+        allow read: if classmate();
+        function valid() {
+          let d = request.resource.data;
+          return authored() && d.keys().hasOnly(['author','name','updated','kind','title','text','topic','link','fileName'])
+            && validPost(d) && attached(d,'classPosts',id);
+        }
+        allow create: if lecturer() && valid();
+        allow update: if lecturer() && resource.data.author == request.auth.uid && valid()
+          && request.resource.data.kind == resource.data.kind;
+      }
+      match /messages/{id} {
+        allow read: if classmate();
+        allow create: if classmate() && exact(['author','name','updated','text']) && authored()
+          && text(request.resource.data.text,1500);
+      }
+      match /assignments/{id} {
+        allow read: if classmate();
+        function validAssignment() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['author','name','updated','title','instructions','due','time','max','rubric','topic','link','fileName'])
+            && authored() && assignmentFields(d) && attached(d,'assignments',id);
+        }
+        allow create: if lecturer() && !id.matches('scheduled_.*') && validAssignment();
+        allow update: if lecturer() && resource.data.author == request.auth.uid && validAssignment()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','instructions','due','time','topic','link','updated','name','fileName']);
+      }
+      function assignmentPath(a) {
+        return a.matches('scheduled_.*') ? scheduledContent(a) :
+          /databases/$(database)/documents/sections/$(section)/assignments/$(a);
+      }
+      match /submissions/{id} {
+        function assignment(a) {return get(assignmentPath(a)).data;}
+        function ready(a) {
+          return (!a.matches('scheduled_.*') || released(a)) && assignment(a).max > 0;
+        }
+        function validAnswer(d) {
+          return d.answer is string && d.answer.size() <= 5000 &&
+            (d.answer.size() > 0 || d.get('fileName','') != '') && attached(d,'submissions',id);
+        }
+        function valueAt(scores,i) {return scores.size() > i ? scores[i] : 0;}
+        function validPoint(scores,r,i) {
+          return scores.size() <= i || (scores[i] is number && scores[i] >= 0 && scores[i] <= r[i].points);
+        }
+        function gradesMatch(d, a) {
+          let rubric = a.get('rubric',[]);
+          let scores = d.get('rubricScores',[]);
+          return scores is list && scores.size() == rubric.size() &&
+            (rubric.size() == 0 || (validPoint(scores,rubric,0) && validPoint(scores,rubric,1)
+              && validPoint(scores,rubric,2) && validPoint(scores,rubric,3)
+              && d.score == valueAt(scores,0) + valueAt(scores,1) + valueAt(scores,2) + valueAt(scores,3)));
+        }
+        allow read: if lecturer() || (student() && resource.data.author == request.auth.uid);
+        allow create: if student() && authored()
+          && request.resource.data.keys().hasOnly(['assignment','answer','author','name','updated','fileName'])
+          && request.resource.data.assignment.matches('[A-Za-z0-9_-]{1,80}')
+          && id == request.resource.data.assignment + '_' + request.auth.uid
+          && ready(request.resource.data.assignment) && validAnswer(request.resource.data);
+        allow update: if student() && resource.data.author == request.auth.uid && !('graded' in resource.data)
+          && authored() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answer','updated','name','fileName'])
+          && validAnswer(request.resource.data);
+        allow update: if lecturer() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['score','feedback','graded','rubricScores'])
+          && request.resource.data.graded == request.time && request.resource.data.feedback is string
+          && request.resource.data.feedback.size() <= 1000 && request.resource.data.score is number
+          && request.resource.data.score >= 0 && request.resource.data.score <= assignment(resource.data.assignment).max
+          && gradesMatch(request.resource.data, assignment(resource.data.assignment));
+      }
+      match /files/{bucket}/items/{id} {
+        function parentPath() {
+          return bucket == 'scheduled' ? scheduledContent(id) :
+            /databases/$(database)/documents/sections/$(section)/$(bucket)/$(id);
+        }
+        function allowedBucket() {return bucket in ['classPosts','assignments','scheduled','submissions'];}
+        function canManage() {return bucket == 'submissions' ? student() : lecturer();}
+        function fileEdit(name) {
+          let parent = getAfter(parentPath()).data;
+          return allowedBucket() && canManage() && parent.author == request.auth.uid
+            && parent.updated == request.time && parent.get('fileName','') == name
+            && (bucket != 'submissions' || !('graded' in parent));
+        }
+        function readable() {
+          let parent = get(parentPath()).data;
+          return parent.get('fileName','') == resource.data.name &&
+            (lecturer() || (student() && (bucket == 'submissions' ? parent.author == request.auth.uid
+              : (bucket != 'scheduled' || released(id)))));
+        }
+        allow get: if allowedBucket() && readable();
+        allow create, update: if exact(['name','bytes']) && text(request.resource.data.name,120)
+          && request.resource.data.name.matches('(?i).*[.](pdf|txt|png|jpg|jpeg)')
+          && request.resource.data.bytes is bytes && request.resource.data.bytes.size() > 0
+          && request.resource.data.bytes.size() <= 524288 && fileEdit(request.resource.data.name);
+        allow delete: if fileEdit('') || (bucket == 'scheduled' && lecturer() && !released(id)
+          && get(parentPath()).data.author == request.auth.uid && !existsAfter(parentPath()));
+      }
+      match /menu/{id} {
+        allow read: if hasRole(section,['student','canteen']);
+        allow create: if counter() && authored() && exact(['author','name','updated','title','price','available'])
+          && text(request.resource.data.title,100) && request.resource.data.price is int
+          && request.resource.data.price > 0 && request.resource.data.price <= 5000 && request.resource.data.available == true;
+        allow update: if counter() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['available','updated'])
+          && request.resource.data.available is bool && request.resource.data.updated == request.time;
+      }
+      match /orders/{id} {
+        function dish(d){return get(/databases/$(database)/documents/sections/$(section)/menu/$(d)).data;}
+        function validOrder(d){
+          return d.dish.matches('[A-Za-z0-9_-]{1,80}') && dish(d.dish).available == true
+            && d.title == dish(d.dish).title && d.quantity is int && d.quantity > 0 && d.quantity <= 10
+            && d.total == dish(d.dish).price * d.quantity && d.status == 'Received';
+        }
+        allow read: if counter() || (student() && resource.data.author == request.auth.uid);
+        allow create: if student() && authored() && exact(['author','name','updated','dish','quantity','total','title','status'])
+          && validOrder(request.resource.data);
+        function advanceOrder(d) {
+          let changed = d.diff(resource.data).affectedKeys();
+          let minutes = d.get('prepMinutes', 1);
+          // Existing clients can still send status alone. All recorded times must be server times.
+          return d.updated == request.time && (
+            (resource.data.status == 'Received' && d.status == 'Preparing'
+              && changed.hasOnly(['status','updated','prepStartedAt','prepMinutes'])
+              && d.get('prepStartedAt', request.time) == request.time
+              && minutes is int && minutes >= 1 && minutes <= 60)
+            || (resource.data.status == 'Preparing' && d.status == 'Ready'
+              && changed.hasOnly(['status','updated','readyAt','prepStartedAt'])
+              && (!changed.hasAny(['prepStartedAt']) ||
+                (!('prepStartedAt' in resource.data) && d.prepStartedAt == resource.data.updated))
+              && d.get('readyAt', request.time) == request.time)
+            || (resource.data.status == 'Ready' && d.status == 'Collected'
+              && changed.hasOnly(['status','updated'])));
+        }
+        allow update: if counter() && advanceOrder(request.resource.data);
+      }
+    }
+  }
+}

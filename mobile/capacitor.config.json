@@ -1,0 +1,7 @@
+{
+  "appId": "app.campuslife.independent",
+  "appName": "Campus Life",
+  "webDir": "www",
+  "server": { "androidScheme": "https" },
+  "ios": { "contentInset": "automatic" }
+}

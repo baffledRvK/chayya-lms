@@ -1,0 +1,94 @@
+{
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "storage": {
+    "rules": "storage.rules"
+  },
+  "emulators": {
+    "auth": {
+      "port": 9099
+    },
+    "firestore": {
+      "port": 8080
+    },
+    "storage": {
+      "port": 9199
+    },
+    "ui": {
+      "enabled": true
+    },
+    "singleProjectMode": true,
+    "hosting": {
+      "host": "127.0.0.1",
+      "port": 5080
+    }
+  },
+  "hosting": {
+    "public": "dist/hosted",
+    "ignore": [
+      "**/.*",
+      "**/node_modules/**",
+      "**/*.map",
+      "**/*.env",
+      "**/*.sqlite*"
+    ],
+    "headers": [
+      {
+        "source": "**",
+        "headers": [
+          {
+            "key": "X-Content-Type-Options",
+            "value": "nosniff"
+          },
+          {
+            "key": "Referrer-Policy",
+            "value": "strict-origin-when-cross-origin"
+          },
+          {
+            "key": "Cross-Origin-Opener-Policy",
+            "value": "same-origin-allow-popups"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          },
+          {
+            "key": "Content-Security-Policy",
+            "value": "default-src 'self'; script-src 'self' https://apis.google.com https://accounts.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; frame-src 'self' https://campus-life-independent.firebaseapp.com https://accounts.google.com https://apis.google.com; connect-src 'self' https://*.googleapis.com https://accounts.google.com https://*.firebaseapp.com https://*.firebaseio.com http://127.0.0.1:9099 http://127.0.0.1:8080; img-src 'self' data: blob: https://*.googleusercontent.com; worker-src 'self' blob:; base-uri 'none'; frame-ancestors 'self'; object-src 'none'; form-action 'self'"
+          }
+        ]
+      }
+    ],
+    "rewrites": [
+      {
+        "source": "/",
+        "destination": "/welcome.html"
+      },
+      {
+        "source": "/student",
+        "destination": "/app.html"
+      },
+      {
+        "source": "/student/",
+        "destination": "/app.html"
+      },
+      {
+        "source": "/lecturer",
+        "destination": "/app.html"
+      },
+      {
+        "source": "/lecturer/",
+        "destination": "/app.html"
+      },
+      {
+        "source": "/canteen",
+        "destination": "/app.html"
+      },
+      {
+        "source": "/canteen/",
+        "destination": "/app.html"
+      }
+    ]
+  }
+}

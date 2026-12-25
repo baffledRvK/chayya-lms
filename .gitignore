@@ -1,0 +1,15 @@
+node_modules/
+.local/
+.env*
+!.env.example
+*.db*
+*.sqlite*
+*.log
+dist/
+*.pem
+*.key
+*.pfx
+*.env
+mobile/www/
+.firebase/
+

@@ -1,0 +1,9 @@
+Chayya LMS for Windows and web
+
+1. Start with FOUNDER.md. Open https://campus-life-independent.web.app/#owner to approve school subscriptions and named users.
+2. Customers use https://campus-life-independent.web.app with their own verified accounts. School access requires your approval and an active subscription. Payments are recorded manually. The founder's original student workspace still uses its existing campus code.
+3. To run the separate PC demo, extract this folder and open Start Chayya LMS.cmd. Use Node.js 24 or later. Open http://127.0.0.1:4321/ and choose Explore the demo. The original Start Campus Life.cmd also works. The standalone copy uses local practice records. Its temporary practice code appears in the terminal. The owner credentials and database are excluded.
+4. Subscription planner.html runs offline. Open it in a browser.
+5. The source is in client, src, web and DayFlow. The compiled web, hosted and PC builds are in dist. See README.md, GUIDE.md and PROGRESS.md.
+
+Keep this package private. Do not give customers your source or project credentials. The 72-section master specification includes future development. Only the current private pilot is running.

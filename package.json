@@ -1,0 +1,30 @@
+{
+  "name": "campus-life",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node dist/server.mjs",
+    "test": "node --test test/*.test.mjs DayFlow/tests/*.test.js",
+    "mobile": "node build.mjs --mobile",
+    "emulators": "firebase emulators:exec --project demo-campus-life --only auth,firestore,storage,hosting \"node test/firebase-check.mjs && node test/cloud-check.mjs\""
+  },
+  "dependencies": {
+    "@fontsource-variable/plus-jakarta-sans": "^5.2.0",
+    "firebase": "^12.19.0",
+    "jsqr": "^1.4.0",
+    "lucide": "^0.577.0",
+    "pdfjs-dist": "6.2.108",
+    "qrcode-generator": "^2.0.4",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "pdf-lib": "^1.17.1",
+    "prettier": "^3.7.4"
+  }
+}

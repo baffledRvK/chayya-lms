@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en-IN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Campus Life · Subscription planner</title>
+<style>
+*{box-sizing:border-box}body{font:16px/1.55 'Segoe UI',sans-serif;background:#f3f3fb;color:#212140;margin:0}main{max-width:860px;margin:auto;padding:6vw 20px}small{font-weight:700;color:#6245da;letter-spacing:.12em}h1{font-size:clamp(30px,5vw,44px);letter-spacing:-.04em;line-height:1.1;margin:14px 0}section{background:white;border:1px solid #dfdfee;border-radius:22px;padding:24px;margin:22px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}label{font-size:14px;font-weight:600}input{display:block;margin-top:7px;padding:12px;font:inherit;border:1px solid #cecee2;width:100%;border-radius:10px}h2{font-size:19px;margin-top:0}output{font-size:26px;font-weight:700;display:block;overflow-wrap:anywhere}.totals{background:#282456;color:#fff}button{border:none;background:#6245da;color:#fff;padding:10px 18px;font:inherit;border-radius:10px;cursor:pointer}p{color:#545478}footer{font-size:14px;color:#686880}</style></head>
+<body><main><small>CAMPUS LIFE / FOUNDER</small><h1>Annual subscription planner</h1><p>Compare two kinds of customers. Set the number of institutions, students per institution and annual fee per student. All amounts use Indian rupees.</p>
+<form id="inputs"><section><h2>Schools</h2><div class="grid"><label>Schools<input type="number" min="0" max="100000" value="0"></label><label>Students per school<input type="number" min="0" max="1000000" value="0"></label><label>Annual fee per student (₹)<input type="number" min="0" max="100000" value="0" step=".01"></label></div></section>
+<section><h2>Colleges and universities</h2><div class="grid"><label>Colleges<input type="number" min="0" max="100000" value="0"></label><label>Students per college<input type="number" min="0" max="1000000" value="0"></label><label>Annual fee per student (₹)<input type="number" min="0" max="100000" value="0" step=".01"></label></div></section>
+<section class="totals grid" aria-live="polite"><div>Student seats<output></output></div><div>Annual revenue<output></output></div><div>Monthly average<output></output></div></section>
+<button type="reset">Reset figures</button></form>
+<p>Estimate only. Revenue assumes every seat is paid for a full year. Taxes, discounts, refunds, support and hosting costs are excluded.</p><footer>Private offline worksheet. Nothing is saved, sent or charged.</footer></main>
+<script>
+const form=document.querySelector("form"),fields=[...document.querySelectorAll("input")],outs=[...document.querySelectorAll("output")]
+function recalculate(){
+ if(fields.some(el=>!el.validity.valid)){outs.forEach(el=>el.value="Check figures");return}
+ const [s,a,x,c,b,y]=fields.map(el=>Number(el.value))
+ const annual=s*a*x+c*b*y
+ const rupees=n=>n.toLocaleString("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2})
+ outs[0].value=(s*a+c*b).toLocaleString("en-IN");outs[1].value=rupees(annual);outs[2].value=rupees(annual/12)
+}
+form.oninput=recalculate;form.onreset=()=>queueMicrotask(recalculate);form.onsubmit=e=>e.preventDefault();recalculate()
+</script></body></html>

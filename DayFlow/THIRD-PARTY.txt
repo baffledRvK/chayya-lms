@@ -1,0 +1,13 @@
+Microsoft Edge WebView2 SDK 1.0.2365.46
+Copyright Microsoft Corporation. All rights reserved.
+
+The application package includes the Core and WinForms assemblies and the x64
+native loader from the Microsoft Edge WebView2 SDK, which uses the Microsoft
+Edge WebView2 Runtime installed on the computer.
+
+SDK package and Microsoft license:
+https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.2365.46
+https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.2365.46/License
+
+Runtime downloads and licensing:
+https://developer.microsoft.com/microsoft-edge/webview2/
